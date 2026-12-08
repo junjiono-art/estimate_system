@@ -538,6 +538,31 @@ function buildAnnualProjection(rows: RegressionMonthlyRow[], initialInvestment: 
 }
 
 // ────────────────────────────────────────────────────
+// 初月入会人数の媒体別内訳（表示用）。
+// 会員数推移（simulateMemberGrowth）に渡すのと同じ initialJoiners・calcParams.acquisition・
+// calcParams.signage[scenario] から作るだけで、計算結果には影響しない。
+// ────────────────────────────────────────────────────
+function buildInitialJoinersBreakdown(
+  initialJoiners: number,
+  calcParams: CalcParameterConfig,
+  scenario: ScenarioType,
+): NonNullable<SimulationResult["initialJoinersBreakdown"]> {
+  const split = calcParams.acquisition.channelSplit
+  const signage = calcParams.signage[scenario]
+  return {
+    channelSplit: { signage: split.signage, web: split.web, sns: split.sns },
+    byChannel: {
+      signage: initialJoiners * split.signage,
+      web: initialJoiners * split.web,
+      sns: initialJoiners * split.sns,
+    },
+    signageBaseFactor: signage.baseFactor,
+    signageRoundDown: Boolean(signage.roundDownBase),
+    snsInitialBonus: calcParams.acquisition.snsInitialBonus,
+  }
+}
+
+// ────────────────────────────────────────────────────
 // 事業計画シート再現データを組み立てる。
 // 固定費の内訳行（家賃＋マスタ費目＋マシンメンテ）と月次の金額内訳を保持する。
 // 合計値（cost/profit）は rows の確定値をそのまま使い、再計算しない。
@@ -763,6 +788,7 @@ export function calculateSimulation(
     breakevenVariants,
     formulaSetVersion: options?.formulaSet?.setVersion,
     initialJoiners: Math.round(initialJoinersResolution.value * 10) / 10,
+    initialJoinersBreakdown: buildInitialJoinersBreakdown(initialJoinersResolution.value, calcParams, scenario),
     ...(initialJoinersResolution.warning ? { calcWarnings: [initialJoinersResolution.warning] } : {}),
     averagePrice,
     variableCostPerMember: Math.round(variableCostPerMember),

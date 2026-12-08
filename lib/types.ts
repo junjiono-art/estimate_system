@@ -274,12 +274,31 @@ export interface BusinessPlanData {
   months: BusinessPlanMonth[]
 }
 
+/**
+ * 初月入会人数の媒体別内訳と、事業計画1か月目への換算に使ったパラメータ（表示用）。
+ * 会員数推移の計算（lib/member-growth.ts）と同じ値・パラメータを保存する。
+ */
+export interface InitialJoinersBreakdown {
+  /** 媒体配分率（入力欄 D41/D42/D43） */
+  channelSplit: { signage: number; web: number; sns: number }
+  /** 初月入会人数 × 配分率（入力欄 C41/C42/C43。未丸め） */
+  byChannel: { signage: number; web: number; sns: number }
+  /** 店頭看板のシナリオ係数（アグレッシブ1.0／スタンダード0.7／保守0.3） */
+  signageBaseFactor: number
+  /** 店頭看板の1か月目を整数に切り捨てるか（保守のみ true） */
+  signageRoundDown: boolean
+  /** SNS 初月の固定上乗せ人数 */
+  snsInitialBonus: number
+}
+
 /** 試算結果 */
 export interface SimulationResult {
   id: string
   formulaSetVersion?: string
   /** 初月入会人数（元Excel 入力欄 G38、小数1桁）。会員数推移の起点。旧履歴には無い */
   initialJoiners?: number
+  /** 初月入会人数の媒体別内訳と換算パラメータ。旧履歴には無い */
+  initialJoinersBreakdown?: InitialJoinersBreakdown
   /** 試算時の警告（式セットの結果を採用しなかった等）。結果画面に表示する */
   calcWarnings?: string[]
   storeName: string

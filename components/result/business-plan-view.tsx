@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
-import type { BusinessPlanMonth, SimulationResult } from "@/lib/types"
+import type { BusinessPlanMonth, ScenarioType, SimulationResult } from "@/lib/types"
 
 interface BusinessPlanViewProps {
   data: SimulationResult
@@ -44,75 +44,139 @@ function formatCountOrDash(value: number | null | undefined, digits = 0): string
   return value.toLocaleString("ja-JP", { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
+/** 率の表示（0.7 → 70%。値なしは「—」） */
+function formatRateOrDash(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—"
+  return `${Math.round(value * 1000) / 10}%`
+}
+
+const SCENARIO_LABELS: Record<ScenarioType, string> = {
+  conservative: "保守",
+  standard: "スタンダード",
+  aggressive: "アグレッシブ",
+}
+
+type InitialJoinersRow = {
+  key: string
+  label: string
+  /** 配分率（試算時点の設定値。計算はしない） */
+  rate: number | null
+  /** 内訳（初月入会人数 × 配分率） */
+  breakdown: number | null
+  /** 係数・上乗せの説明 */
+  adjustment: string
+  /** 事業計画1か月目の新規会員数（媒体別） */
+  firstMonth: number | null
+}
+
 /**
- * 初月入会人数（入力欄!G38）と、事業計画シート1か月目の媒体別内訳。
- * 媒体別の値は会員数推移の計算に実際に使う値（シナリオ係数・SNS初月上乗せを含む）。
- * 旧履歴（initialJoiners・事業計画データが無い）は「—」を表示する。
+ * 初月入会人数 → 媒体別の内訳（初月入会人数×配分率）→ 事業計画1か月目の新規会員数 の流れを表示する。
+ * 1か月目の値は会員数推移の計算に使う値（店頭看板はシナリオ係数、SNS広告は固定上乗せを含む）。
+ * 旧履歴（初月入会人数・内訳・事業計画データが無い）は「—」を表示する。
  */
 function InitialJoinersCard({ data }: { data: SimulationResult }) {
   const firstMonth = data.businessPlan?.months.find((m) => m.month === 1) ?? null
   const initialJoiners = typeof data.initialJoiners === "number" ? data.initialJoiners : null
+  const bd = data.initialJoinersBreakdown ?? null
+  const scenarioLabel = SCENARIO_LABELS[data.scenario] ?? ""
 
-  const channels: Array<{ key: string; label: string; cell: string; value: number | null }> = [
-    { key: "signage", label: "店頭看板効果", cell: "事業計画!D35", value: firstMonth?.signageJoiners ?? null },
-    { key: "web", label: "Web広告獲得", cell: "事業計画!D37", value: firstMonth?.webJoiners ?? null },
-    { key: "sns", label: "SNS広告", cell: "事業計画!D38", value: firstMonth?.snsJoiners ?? null },
-    { key: "organic", label: "自然検索", cell: "事業計画!D39", value: firstMonth?.organicJoiners ?? null },
-    { key: "referral", label: "口コミ紹介", cell: "事業計画!D40", value: firstMonth?.referralJoiners ?? null },
+  const signageAdjustment = bd
+    ? `× ${bd.signageBaseFactor}（シナリオ係数${scenarioLabel ? `・${scenarioLabel}` : ""}）${bd.signageRoundDown ? "、小数点以下切り捨て" : ""}`
+    : "—"
+
+  const rows: InitialJoinersRow[] = [
+    {
+      key: "signage",
+      label: "店頭看板効果",
+      rate: bd?.channelSplit.signage ?? null,
+      breakdown: bd?.byChannel.signage ?? null,
+      adjustment: signageAdjustment,
+      firstMonth: firstMonth?.signageJoiners ?? null,
+    },
+    {
+      key: "web",
+      label: "Web広告獲得",
+      rate: bd?.channelSplit.web ?? null,
+      breakdown: bd?.byChannel.web ?? null,
+      adjustment: bd ? "そのまま" : "—",
+      firstMonth: firstMonth?.webJoiners ?? null,
+    },
+    {
+      key: "sns",
+      label: "SNS広告",
+      rate: bd?.channelSplit.sns ?? null,
+      breakdown: bd?.byChannel.sns ?? null,
+      adjustment: bd ? `＋ ${formatCountOrDash(bd.snsInitialBonus)}人（固定上乗せ）` : "—",
+      firstMonth: firstMonth?.snsJoiners ?? null,
+    },
+    {
+      key: "organic",
+      label: "自然検索",
+      rate: null,
+      breakdown: null,
+      adjustment: "1か月目は0（2か月目以降に発生）",
+      firstMonth: firstMonth?.organicJoiners ?? null,
+    },
+    {
+      key: "referral",
+      label: "口コミ紹介",
+      rate: null,
+      breakdown: null,
+      adjustment: "1か月目は0（2か月目以降に発生）",
+      firstMonth: firstMonth?.referralJoiners ?? null,
+    },
   ]
-  const firstMonthTotal = firstMonth?.newMembers ?? null
+
+  const breakdownTotal = bd ? bd.byChannel.signage + bd.byChannel.web + bd.byChannel.sns : null
 
   return (
     <div className="rounded-lg border border-border bg-card">
       <div className="border-b border-border px-4 py-3">
         <h3 className="text-sm font-medium text-foreground">初月入会人数と内訳</h3>
       </div>
-      <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 p-3">
+      <div className="flex flex-col gap-4 p-4">
+        <div className="flex flex-wrap items-baseline gap-2">
           <span className="text-xs text-muted-foreground">初月入会人数</span>
-          <span className="text-2xl font-semibold tabular-nums text-foreground">
-            {formatCountOrDash(initialJoiners, 1)}
-            {initialJoiners != null && <span className="ml-1 text-xs font-normal text-muted-foreground">人</span>}
-          </span>
-          <span className="text-[10px] text-muted-foreground">Excel：入力欄!G38</span>
+          <span className="text-2xl font-semibold tabular-nums text-foreground">{formatCountOrDash(initialJoiners, 1)}</span>
+          {initialJoiners != null && <span className="text-xs text-muted-foreground">人</span>}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs tabular-nums">
             <thead>
               <tr className="border-b border-border text-muted-foreground">
-                <th className="px-3 py-2 text-left font-medium">1か月目の媒体別獲得</th>
-                <th className="px-3 py-2 text-right font-medium">人数</th>
-                <th className="px-3 py-2 text-right font-medium">構成比</th>
-                <th className="px-3 py-2 text-left font-medium">Excelのセル</th>
+                <th className="px-3 py-2 text-left font-medium">媒体</th>
+                <th className="px-3 py-2 text-right font-medium">配分率</th>
+                <th className="px-3 py-2 text-right font-medium">内訳（初月入会人数×配分率）</th>
+                <th className="px-3 py-2 text-left font-medium">係数・上乗せ</th>
+                <th className="px-3 py-2 text-right font-medium">1か月目の新規会員数</th>
               </tr>
             </thead>
             <tbody>
-              {channels.map((ch) => (
-                <tr key={ch.key} className="border-b border-border/50">
-                  <td className="px-3 py-1.5 pl-5">{ch.label}</td>
-                  <td className="px-3 py-1.5 text-right">{formatCountOrDash(ch.value, 1)}</td>
-                  <td className="px-3 py-1.5 text-right">
-                    {ch.value != null && firstMonthTotal != null && firstMonthTotal > 0
-                      ? `${Math.round((ch.value / firstMonthTotal) * 1000) / 10}%`
-                      : "—"}
-                  </td>
-                  <td className="px-3 py-1.5 text-muted-foreground">{ch.cell}</td>
+              {rows.map((row) => (
+                <tr key={row.key} className="border-b border-border/50">
+                  <td className="px-3 py-1.5 pl-5">{row.label}</td>
+                  <td className="px-3 py-1.5 text-right">{formatRateOrDash(row.rate)}</td>
+                  <td className="px-3 py-1.5 text-right">{formatCountOrDash(row.breakdown, 1)}</td>
+                  <td className="px-3 py-1.5 text-muted-foreground">{row.adjustment}</td>
+                  <td className="px-3 py-1.5 text-right">{formatCountOrDash(row.firstMonth, 1)}</td>
                 </tr>
               ))}
               <tr className="bg-muted/30 font-medium">
-                <td className="px-3 py-1.5">1か月目の新規会員数（計）</td>
-                <td className="px-3 py-1.5 text-right">{formatCountOrDash(firstMonthTotal, 1)}</td>
-                <td className="px-3 py-1.5 text-right">{firstMonthTotal != null ? "100%" : "—"}</td>
-                <td className="px-3 py-1.5 text-muted-foreground">事業計画!D32</td>
+                <td className="px-3 py-1.5">合計</td>
+                <td className="px-3 py-1.5" />
+                <td className="px-3 py-1.5 text-right">{formatCountOrDash(breakdownTotal, 1)}</td>
+                <td className="px-3 py-1.5" />
+                <td className="px-3 py-1.5 text-right">{formatCountOrDash(firstMonth?.newMembers ?? null, 1)}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
       <p className="border-t border-border/50 px-4 py-2 text-[10px] text-muted-foreground">
-        媒体別の人数は事業計画シート1か月目の値（店頭看板はシナリオ係数、SNS広告は初月上乗せを含む。会員数推移の計算に使う値）で、
-        入力欄シートの「初月入会人数内訳」（入力欄!C41:C43。配分率だけを掛けた値）とは一致しません。小数1桁で表示。
-        構成比は1か月目の新規会員数に占める割合です。
+        初月入会人数を配分率で媒体別に分け（内訳）、店頭看板はシナリオ係数を掛け、SNS広告は固定の人数を上乗せして、
+        事業計画の1か月目の新規会員数にしています。人数は小数1桁で表示（計算は未丸めの値で実施）。
+        <br />
+        配分率は試算した時点の設定値です。配分率はマスタ管理＞ロジック可視化で変更できます。
       </p>
     </div>
   )
@@ -250,7 +314,7 @@ export function BusinessPlanView({ data }: BusinessPlanViewProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* 初月入会人数（入力欄!G38）と1か月目の媒体別内訳 */}
+      {/* 初月入会人数と1か月目の媒体別内訳 */}
       <InitialJoinersCard data={data} />
 
       {/* 年次サマリ表（事業計画 上段の年次推移） */}
