@@ -2,6 +2,7 @@ import type JSZipType from "jszip"
 import type { MasterValue, ScenarioType, SimulationRequestInput, SimulationResult } from "@/lib/types"
 import { INVESTMENT_COST_CODE_TO_FIELD_ID, RUNNING_COST_CODE_TO_FIELD_ID, resolveMasterValueAmount } from "@/lib/master-value-mapping"
 import { SECURITY_CAMERA_RUNNING_FIELD_ID, SECURITY_MONITOR_RUNNING_FIELD_ID } from "@/lib/security-cost"
+import { geocodeAddressFromClient } from "@/lib/geocoding-client"
 
 // 試算レポート（doc/20261002 試算レポート例.pptx 形式）を出力する。クライアント専用。
 // 雛形 public/templates/report-template.pptx（scripts/build-report-template.py で生成）の
@@ -424,13 +425,9 @@ async function renderPlaceholder(width: number, height: number, message: string)
 }
 
 async function fetchGeoAndGyms(address: string, selectedGymIds?: ReadonlySet<string> | null) {
-  const geoRes = await fetch("/api/geocoding", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address }),
-  })
-  const geo = await geoRes.json().catch(() => null)
-  if (!geoRes.ok || !finite(Number(geo?.latitude)) || !finite(Number(geo?.longitude))) return null
+  // サーバー経由で失敗した場合はブラウザから国土地理院APIを直接呼ぶ（lib/geocoding-client.ts）
+  const geo = await geocodeAddressFromClient(address).catch(() => null)
+  if (!geo || !finite(Number(geo.latitude)) || !finite(Number(geo.longitude))) return null
   const center = { lat: Number(geo.latitude), lon: Number(geo.longitude) }
 
   let gyms: Gym[] = []

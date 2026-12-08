@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { City } from "jp-city-lookup"
 import { Pref } from "jp-pref-lookup"
+import { extractMunicipality as extractMunicipalityShared } from "@/lib/geocoding-core"
 
 type EStatClass = {
   "@code"?: string
@@ -68,20 +69,9 @@ function resolveAreaCode(prefecture: string, city: string): string | null {
   return null
 }
 
+// 都道府県・市区町村の判定はジオコーディングと共通（3文字の県名に対応）
 function extractMunicipality(address: string): { prefecture: string; city: string } | null {
-  const normalized = normalizeAddress(address)
-  const prefMatch = normalized.match(/(東京都|北海道|(?:京都|大阪)府|..県)/)
-  if (!prefMatch) return null
-
-  const prefecture = prefMatch[1]
-  const remaining = normalized.slice(normalized.indexOf(prefecture) + prefecture.length)
-  const cityMatch = remaining.match(/^(.+?(?:市.+?区|区|市|町|村))/)
-  if (!cityMatch) return null
-
-  return {
-    prefecture,
-    city: cityMatch[1],
-  }
+  return extractMunicipalityShared(address)
 }
 
 function isMale(label: string): boolean {

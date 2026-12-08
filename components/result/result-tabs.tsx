@@ -34,6 +34,7 @@ import { getErrorMessage } from "@/lib/error-utils"
 import { resolveMasterFieldValues } from "@/lib/master-value-mapping"
 import { exportReportPptx } from "@/lib/export-report-pptx"
 import { cn, extractCity } from "@/lib/utils"
+import { extractPrefecture } from "@/lib/geocoding-core"
 
 // 地図(leaflet)はブラウザ専用のため SSR を無効化して読み込む。
 const StoreMap = dynamic(() => import("./store-map"), {
@@ -414,8 +415,7 @@ export function ResultTabs({ data: initialData, demographicsData, demographicsEr
 
     try {
       const location = currentData.location ?? ""
-      const prefMatch = location.match(/(東京都|北海道|(?:京都|大阪)府|..県)/)
-      const prefecture = prefMatch?.[1] ?? ""
+      const prefecture = extractPrefecture(location) ?? ""
       const city = extractCity(location)
 
       const nextFranchiseRate = (parseInt(franchiseRate) || 0) as 0 | 10 | 15

@@ -7,6 +7,7 @@ import "leaflet/dist/leaflet.css"
 import { MapPinIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { haversineDistanceKm } from "@/lib/geospatial"
+import { geocodeAddressFromClient } from "@/lib/geocoding-client"
 import type { Store } from "@/lib/types"
 
 type GeoResult = {
@@ -155,21 +156,13 @@ export default function StoreMap({
 
     async function load() {
       try {
-        const geoRes = await fetch("/api/geocoding", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ address: trimmedAddress }),
-          signal: controller.signal,
-        })
-        const geoPayload = await geoRes.json().catch(() => null)
-        if (!geoRes.ok) {
-          throw new Error(geoPayload?.error?.message ?? "住所の座標変換に失敗しました。")
-        }
+        // サーバー経由で失敗した場合はブラウザから国土地理院APIを直接呼ぶ（lib/geocoding-client.ts）
+        const geoPayload = await geocodeAddressFromClient(trimmedAddress, { signal: controller.signal })
         const resolvedGeo: GeoResult = {
-          latitude: Number(geoPayload.latitude),
-          longitude: Number(geoPayload.longitude),
-          prefecture: String(geoPayload.prefecture ?? ""),
-          normalizedAddress: String(geoPayload.normalizedAddress ?? trimmedAddress),
+          latitude: geoPayload.latitude,
+          longitude: geoPayload.longitude,
+          prefecture: geoPayload.prefecture,
+          normalizedAddress: geoPayload.normalizedAddress || trimmedAddress,
         }
         if (controller.signal.aborted) return
         setGeo(resolvedGeo)

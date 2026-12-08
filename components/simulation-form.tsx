@@ -28,6 +28,7 @@ import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { AmountInput } from "@/components/amount-input"
 import { getErrorMessage } from "@/lib/error-utils"
+import { geocodeAddressFromClient } from "@/lib/geocoding-client"
 import { decodeTextBytes, parsePopulationPaste } from "@/lib/population-paste"
 import {
   getFitnessMachineUnitPriceByAddressAndRoyalty,
@@ -529,13 +530,8 @@ export function SimulationForm({
     setPopError("")
     setPopPasteInfo("")
     try {
-      const geoRes = await fetch("/api/geocoding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: targetAddress }),
-      })
-      const geo = await geoRes.json()
-      if (!geoRes.ok) throw new Error(getErrorMessage(geo, "住所の座標変換に失敗しました。"))
+      // サーバー経由で失敗した場合はブラウザから国土地理院APIを直接呼ぶ（lib/geocoding-client.ts）
+      const geo = await geocodeAddressFromClient(targetAddress)
 
       const popRes = await fetch("/api/e-stat/small-area-population", {
         method: "POST",
@@ -1302,16 +1298,8 @@ export function SimulationForm({
         throw new Error("住所は必須です。")
       }
 
-      const geocodeResponse = await fetch("/api/geocoding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: targetAddress }),
-      })
-
-      const geocodePayload = await geocodeResponse.json()
-      if (!geocodeResponse.ok) {
-        throw new Error(getErrorMessage(geocodePayload, "住所の座標変換に失敗しました。"))
-      }
+      // 住所が座標に変換できることを確認する（サーバー経由で失敗した場合はブラウザから直接呼ぶ）
+      await geocodeAddressFromClient(targetAddress)
 
       // 近隣店舗は「出店条件抵触エラー」での中断はせず、結果画面の地図セクションに距離付き一覧（5km圏）で表示する方針。
 
